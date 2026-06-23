@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="メモ→シート">
+<title>メモ → Gemini → スプレッドシート</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{
+  --blue:#1a73e8;--blue-l:#4285f4;--blue-p:#e8f0fe;
+  --green:#1e8e3e;--green-p:#e6f4ea;
+  --amber:#f29900;--amber-p:#fef7e0;
+  --red:#d93025;--red-p:#fce8e6;
+  --bg:#f8f9fa;--line:#dadce0;--text:#202124;--sub:#5f6368;
+  --white:#fff;--r:12px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Google Sans',-apple-system,'Hiragino Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+header{background:var(--blue);color:#fff;padding:14px 16px 12px;position:sticky;top:0;z-index:100;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+header h1{font-size:1rem;font-weight:500}
+header p{font-size:.72rem;color:rgba(255,255,255,.8);margin-top:2px}
+main{padding:14px;max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+
+.step{background:var(--white);border-radius:var(--r);border:1px solid var(--line);padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.step-header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.step-num{width:26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;font-size:.78rem;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.step-header h2{font-size:.9rem;font-weight:600}
+.step-header .sub{font-size:.72rem;color:var(--sub);margin-left:auto;white-space:nowrap}
+
+textarea{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;font-size:.88rem;font-family:inherit;line-height:1.7;resize:vertical;color:var(--text);background:#fff;transition:.2s}
+textarea:focus{outline:none;border-color:var(--blue-l);box-shadow:0 0 0 3px rgba(66,133,244,.15)}
+.memo-area{min-height:110px}
+.paste-area{min-height:110px;background:#fafafa}
+
+.hint{font-size:.72rem;color:var(--sub);margin-top:6px;line-height:1.6}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 16px;border-radius:8px;font-size:.86rem;font-weight:600;cursor:pointer;border:none;transition:.15s}
+.btn:active{transform:scale(.97)}.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-blue{background:var(--blue);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.btn-green{background:var(--green);color:#fff}
+.btn-outline{background:#fff;color:var(--blue);border:1.5px solid var(--blue)}
+.btn-outline-gray{background:#fff;color:var(--sub);border:1.5px solid var(--line)}
+.btn-amber{background:var(--amber);color:#fff}
+.btn-red{background:var(--red);color:#fff}
+.btn-sm{padding:6px 11px;font-size:.78rem}
+.btn-group{display:flex;gap:8px;flex-wrap:wrap}
+
+.gemini-link{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--blue-p);border-radius:10px;border:1.5px solid #c5d8fb;text-decoration:none;margin-top:10px;transition:.15s}
+.gemini-link:hover{background:#d2e3fc}
+.gemini-link .gl-icon{font-size:1.4rem;flex-shrink:0}
+.gemini-link .gl-text strong{display:block;font-size:.88rem;font-weight:600;color:var(--blue)}
+.gemini-link .gl-text span{font-size:.72rem;color:var(--sub)}
+.gemini-link .gl-arrow{margin-left:auto;color:var(--blue)}
+
+.copy-flash{display:none;align-items:center;gap:6px;padding:8px 12px;background:var(--green-p);border-radius:8px;color:var(--green);font-size:.82rem;font-weight:600;margin-top:8px}
+.copy-flash.show{display:flex}
+.parse-ok{display:none;align-items:center;gap:6px;padding:9px 13px;background:var(--green-p);border:1px solid #a8d5b5;border-radius:8px;color:var(--green);font-size:.84rem;font-weight:600;margin-top:10px}
+.parse-ok.show{display:flex}
+.parse-err{display:none;padding:9px 13px;background:var(--red-p);border:1px solid #f5c6c2;border-radius:8px;color:var(--red);font-size:.82rem;margin-top:10px}
+.parse-err.show{display:block}
+
+/* ===== COLUMN EDITOR ===== */
+.col-editor{margin-bottom:10px}
+.col-row{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
+.col-row:last-child{border-bottom:none}
+.col-index{width:20px;font-size:.72rem;color:var(--sub);text-align:center;flex-shrink:0}
+.col-name-input{flex:1;padding:6px 9px;border:1.5px solid var(--line);border-radius:6px;font-size:.84rem;font-family:inherit}
+.col-name-input:focus{outline:none;border-color:var(--blue-l)}
+.col-required{font-size:.68rem;color:var(--sub);white-space:nowrap;padding:0 4px}
+.col-del-btn{background:none;border:none;cursor:pointer;color:#ccc;font-size:1rem;padding:2px 6px;border-radius:4px}
+.col-del-btn:hover{color:var(--red);background:var(--red-p)}
+.col-del-btn:disabled{opacity:.3;cursor:not-allowed}
+.preset-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{display:inline-flex;align-items:center;padding:5px 11px;border-radius:20px;font-size:.75rem;border:1.5px solid var(--line);background:#fff;cursor:pointer;color:var(--sub);transition:.15s}
+.chip:hover{border-color:var(--blue);color:var(--blue);background:var(--blue-p)}
+.chip.used{opacity:.4;cursor:not-allowed;pointer-events:none}
+
+/* ===== TABLE ===== */
+.table-wrap{overflow-x:auto;border-radius:8px;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:.8rem}
+thead th{background:var(--blue);color:#fff;padding:9px 10px;text-align:left;font-size:.76rem;font-weight:600;white-space:nowrap;min-width:70px}
+tbody tr{border-bottom:1px solid var(--line)}
+tbody tr:nth-child(even){background:#f8f9fa}
+tbody tr:hover{background:var(--blue-p)}
+tbody td{padding:7px 9px;vertical-align:top;line-height:1.5;min-width:65px}
+tbody td[contenteditable=true]:focus{outline:2px solid var(--blue-l);background:#fff;border-radius:3px}
+.col-del-td{width:30px;text-align:center}
+.row-del-btn{background:none;border:none;cursor:pointer;color:#ccc;font-size:.9rem;padding:2px 4px}
+.row-del-btn:hover{color:var(--red)}
+.empty-msg{text-align:center;padding:28px 16px;color:var(--sub);font-size:.84rem}
+.badge{display:inline-flex;align-items:center;background:var(--blue-p);color:var(--blue);border-radius:20px;padding:2px 10px;font-size:.73rem;font-weight:700;margin-left:8px}
+
+/* sheet actions */
+.sheet-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+@media(max-width:380px){.sheet-actions{grid-template-columns:1fr}}
+.sheet-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:13px 8px;border-radius:10px;border:1.5px solid var(--line);background:#fff;cursor:pointer;font-size:.78rem;color:var(--sub);font-weight:600;transition:.15s;text-align:center}
+.sheet-btn:hover{border-color:var(--blue);background:var(--blue-p);color:var(--blue)}
+.sheet-btn .s-icon{font-size:1.4rem}
+
+/* tabs */
+.tabs{display:flex;background:var(--line);border-radius:10px;padding:3px;margin-bottom:10px}
+.tab{flex:1;padding:8px;border:none;background:none;border-radius:8px;font-size:.8rem;font-weight:600;cursor:pointer;color:var(--sub);transition:.15s}
+.tab.active{background:#fff;color:var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+.rec-list{max-height:200px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:#fafafa;padding:6px}
+.rec-item{display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border-bottom:1px solid var(--line);font-size:.78rem}
+.rec-item:last-child{border-bottom:none}
+.storage-info{font-size:.72rem;color:var(--sub);margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>📋 メモ → Gemini → スプレッドシート</h1>
+  <p>APIキー不要 ｜ 列カスタマイズ対応 ｜ Google スプレッドシート登録</p>
+</header>
+<main>
+
+<!-- ===== 列設定 ===== -->
+<div class="step">
+  <div class="step-header">
+    <div class="step-num">⚙</div>
+    <h2>列の設定</h2>
+    <span class="sub">変更は自動保存</span>
+  </div>
+  <div class="col-editor" id="col-editor"><!-- JS描画 --></div>
+  <div class="btn-group" style="margin-top:8px">
+    <button class="btn btn-outline btn-sm" id="add-col-btn">＋ 列を追加</button>
+    <button class="btn btn-outline-gray btn-sm" id="reset-col-btn">↩ 初期化</button>
+  </div>
+  <div style="margin-top:10px">
+    <p style="font-size:.73rem;color:var(--sub);margin-bottom:6px">よく使う列をタップして追加：</p>
+    <div class="preset-chips" id="preset-chips"><!-- JS描画 --></div>
+  </div>
+</div>
+
+<!-- ===== STEP 1 ===== -->
+<div class="step">
+  <div class="step-header">
+    <div class="step-num">1</div>
+    <h2>メモを入力</h2>
+  </div>
+  <textarea class="memo-area" id="memo-input"
+    placeholder="例：6/22 草刈り 8:00 17:00 担当:野副&#10;書き方は自由。複数行OK。"></textarea>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
+    <p class="hint">1行＝1レコード。設定した列の内容が含まれていればOK</p>
+    <button class="btn btn-outline-gray btn-sm" id="clear-memo-btn" style="margin-left:10px;flex-shrink:0">✕ クリア</button>
+  </div>
+</div>
+
+<!-- ===== STEP 2 ===== -->
+<div class="step">
+  <div class="step-header">
+    <div class="step-num">2</div>
+    <h2>Geminiにプロンプトをコピー</h2>
+  </div>
+  <div class="btn-group">
+    <button class="btn btn-blue" id="copy-prompt-btn">📋 Gemini用プロンプトをコピー</button>
+  </div>
+  <div class="copy-flash" id="copy-flash-1">✅ コピーしました！Geminiを開いて貼り付けてください</div>
+  <a class="gemini-link" href="https://gemini.google.com" target="_blank">
+    <span class="gl-icon">✨</span>
+    <span class="gl-text"><strong>Geminiを開く</strong><span>gemini.google.com → 貼り付け → 送信</span></span>
+    <span class="gl-arrow">→</span>
+  </a>
+  <details style="margin-top:10px">
+    <summary style="font-size:.73rem;color:var(--sub);cursor:pointer">▶ プロンプト内容を確認</summary>
+    <pre id="prompt-preview" style="white-space:pre-wrap;font-size:.72rem;background:#f1f3f4;padding:10px;border-radius:6px;margin-top:6px;color:var(--sub);max-height:160px;overflow-y:auto"></pre>
+  </details>
+</div>
+
+<!-- ===== STEP 3 ===== -->
+<div class="step">
+  <div class="step-header">
+    <div class="step-num">3</div>
+    <h2>Geminiの返答を貼り付け</h2>
+    <span class="sub">JSONをそのままでOK</span>
+  </div>
+  <textarea class="paste-area" id="gemini-response"
+    placeholder="GeminiのJSON返答をここに貼り付け…"></textarea>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
+    <button class="btn btn-blue" id="parse-btn">🔍 データに変換</button>
+    <button class="btn btn-outline-gray btn-sm" id="clear-response-btn" style="margin-left:10px">✕ クリア</button>
+  </div>
+  <div class="parse-ok" id="parse-ok"></div>
+  <div class="parse-err" id="parse-err"></div>
+</div>
+
+<!-- ===== STEP 4 ===== -->
+<div class="step">
+  <div class="step-header">
+    <div class="step-num">4</div>
+    <h2>データ確認・編集 <span class="badge" id="count-badge">0件</span></h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead id="table-head"></thead>
+      <tbody id="table-body"><tr><td class="empty-msg" colspan="99">データ変換後に表示されます</td></tr></tbody>
+    </table>
+  </div>
+  <p class="hint" style="margin-top:8px">※ セルをタップして直接編集できます</p>
+  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn btn-outline-gray btn-sm" id="add-row-btn">＋ 行を追加</button>
+    <button class="btn btn-outline-gray btn-sm" id="clear-table-btn">🗑 クリア</button>
+  </div>
+</div>
+
+<!-- ===== STEP 5 ===== -->
+<div class="step">
+  <div class="step-header">
+    <div class="step-num">5</div>
+    <h2>スプレッドシートへ登録</h2>
+  </div>
+  <div class="sheet-actions">
+    <button class="sheet-btn" id="copy-header-btn">
+      <span class="s-icon">📋</span><span>ヘッダー付きコピー</span>
+      <span style="font-size:.67rem;color:var(--sub);font-weight:400">初回・新しいシートに</span>
+    </button>
+    <button class="sheet-btn" id="copy-data-btn">
+      <span class="s-icon">📄</span><span>データのみコピー</span>
+      <span style="font-size:.67rem;color:var(--sub);font-weight:400">2回目以降の追記に</span>
+    </button>
+  </div>
+  <div class="copy-flash" id="copy-flash-5">✅ コピー完了！スプレッドシートに貼り付けてください</div>
+  <a class="gemini-link" href="https://sheets.new" target="_blank" style="background:var(--green-p);border-color:#a8d5b5">
+    <span class="gl-icon">🟢</span>
+    <span class="gl-text"><strong style="color:var(--green)">Google スプレッドシートを開く</strong><span>sheets.new → A1を選択 → 貼り付け</span></span>
+    <span class="gl-arrow" style="color:var(--green)">→</span>
+  </a>
+</div>
+
+<!-- ===== STEP 6 ===== -->
+<div class="step">
+  <div class="step-header">
+    <div class="step-num">6</div>
+    <h2>蓄積データ管理</h2>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-tab="save">💾 保存</button>
+    <button class="tab" data-tab="history">📂 履歴</button>
+    <button class="tab" data-tab="export">📤 一括出力</button>
+  </div>
+  <div id="tab-save">
+    <button class="btn btn-amber" id="save-btn" style="width:100%">💾 現在のテーブルをローカルに保存</button>
+    <p class="storage-info" id="storage-info">保存件数: …</p>
+  </div>
+  <div id="tab-history" style="display:none">
+    <div class="rec-list" id="rec-list"></div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-outline btn-sm" id="load-all-btn">📂 全データをテーブルに読込</button>
+      <button class="btn btn-outline-gray btn-sm" id="clear-storage-btn">🗑 全削除</button>
+    </div>
+  </div>
+  <div id="tab-export" style="display:none">
+    <p class="hint" style="margin-bottom:10px">保存済み全データを一括でスプレッドシートに出力</p>
+    <button class="btn btn-green" id="export-all-btn">📋 全データコピー（ヘッダー付き）</button>
+    <div class="copy-flash" id="copy-flash-6">✅ コピー完了！スプレッドシートに貼り付けてください</div>
+    <p class="hint" style="margin-top:8px">保存件数: <span id="total-count">0</span> 件</p>
+  </div>
+</div>
+
+</main>
+<script>
+// ============================================================
+// 列定義管理
+// ============================================================
+const DEFAULT_COLS = [
+  {key:'date',  label:'日付',     required:true},
+  {key:'item',  label:'項目',     required:true},
+  {key:'start', label:'開始時間', required:false},
+  {key:'end',   label:'終了時間', required:false},
+  {key:'note',  label:'備考メモ', required:false},
+];
+
+const PRESETS = [
+  '担当者名','作業場所','天気','人数','使用機械',
+  '農薬名','希釈倍率','面積(a)','確認者','コスト(円)',
+];
+
+function loadCols() {
+  try {
+    const d = localStorage.getItem('memo_cols_v1');
+    if (d) return JSON.parse(d);
+  } catch(_) {}
+  return DEFAULT_COLS.map(c => ({...c}));
+}
+function saveCols(cols) {
+  try { localStorage.setItem('memo_cols_v1', JSON.stringify(cols)); } catch(_) {}
+}
+
+let cols = loadCols();
+
+// ---- 列エディタ描画 ----
+function renderColEditor() {
+  const el = document.getElementById('col-editor');
+  el.innerHTML = cols.map((c, i) => `
+    <div class="col-row" data-ci="${i}">
+      <span class="col-index">${i+1}</span>
+      <input class="col-name-input" value="${esc(c.label)}" data-ci="${i}" placeholder="列名">
+      ${c.required ? '<span class="col-required">必須</span>' : ''}
+      <button class="col-del-btn" data-ci="${i}" ${c.required?'disabled title="必須列は削除不可"':''}>🗑</button>
+    </div>`).join('');
+
+  el.querySelectorAll('.col-name-input').forEach(inp => {
+    inp.addEventListener('input', () => {
+      cols[+inp.dataset.ci].label = inp.value;
+      saveCols(cols);
+      updatePromptPreview();
+      renderTableHead();
+    });
+  });
+  el.querySelectorAll('.col-del-btn:not([disabled])').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = +btn.dataset.ci;
+      if (confirm(`「${cols[i].label}」列を削除しますか？`)) {
+        cols.splice(i, 1);
+        rows = rows.map(r => { const n={...r}; delete n[cols[i]?.key]; return n; });
+        saveCols(cols);
+        renderColEditor();
+        renderPresetChips();
+        renderTableHead();
+        renderTableBody();
+        updatePromptPreview();
+      }
+    });
+  });
+
+  renderPresetChips();
+}
+
+function renderPresetChips() {
+  const usedLabels = cols.map(c => c.label);
+  const el = document.getElementById('preset-chips');
+  el.innerHTML = PRESETS.map(p => {
+    const used = usedLabels.includes(p);
+    return `<span class="chip${used?' used':''}" data-preset="${esc(p)}">${p}${used?' ✓':' ＋'}</span>`;
+  }).join('');
+  el.querySelectorAll('.chip:not(.used)').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const label = chip.dataset.preset;
+      const key = 'custom_' + Date.now();
+      cols.push({key, label, required:false});
+      saveCols(cols);
+      renderColEditor();
+      renderTableHead();
+      renderTableBody();
+      updatePromptPreview();
+    });
+  });
+}
+
+document.getElementById('add-col-btn').addEventListener('click', () => {
+  const label = prompt('新しい列名を入力してください:');
+  if (!label || !label.trim()) return;
+  cols.push({key:'custom_'+Date.now(), label:label.trim(), required:false});
+  saveCols(cols);
+  renderColEditor();
+  renderTableHead();
+  renderTableBody();
+  updatePromptPreview();
+});
+
+document.getElementById('reset-col-btn').addEventListener('click', () => {
+  if (confirm('列設定を初期状態に戻しますか？')) {
+    cols = DEFAULT_COLS.map(c => ({...c}));
+    saveCols(cols);
+    renderColEditor();
+    renderTableHead();
+    renderTableBody();
+    updatePromptPreview();
+  }
+});
+
+// ============================================================
+// ROWS
+// ============================================================
+let rows = [];
+
+function emptyRow() {
+  const r = {};
+  cols.forEach(c => r[c.key] = '');
+  return r;
+}
+
+// ============================================================
+// PROMPT
+// ============================================================
+function buildPrompt() {
+  const memo = document.getElementById('memo-input').value.trim();
+  const colList = cols.map(c => c.label).join('・');
+  const keyList = cols.map(c => `"${c.key}":"${c.label}"`).join(',');
+  const example = '{' + cols.map(c => `"${c.key}":""`).join(',') + '}';
+  return `以下のメモを読み取り、${cols.length}列のJSONデータに変換してください。
+
+【列定義】${colList}
+
+【出力形式】JSON配列のみ（説明文・コードブロック記号は不要）
+[{${keyList}}, ...]
+
+【出力例】
+[${example}]
+
+【変換ルール】
+- 読み取れない欄は空文字 ""
+- 時間は HH:MM 形式（例: 8:00 → 08:00）
+- 1行＝1レコード
+
+【メモ内容】
+${memo || '（メモを入力してからコピーしてください）'}`;
+}
+
+function updatePromptPreview() {
+  document.getElementById('prompt-preview').textContent = buildPrompt();
+}
+
+// ============================================================
+// TABLE
+// ============================================================
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function renderTableHead() {
+  document.getElementById('table-head').innerHTML =
+    '<tr>' + cols.map(c => `<th>${esc(c.label)}</th>`).join('') + '<th style="width:28px"></th></tr>';
+}
+
+function renderTableBody() {
+  document.getElementById('count-badge').textContent = rows.length + '件';
+  const tbody = document.getElementById('table-body');
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="${cols.length+1}" class="empty-msg">データがありません</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows.map((r,ri) =>
+    '<tr>' +
+    cols.map(c =>
+      `<td contenteditable="true" data-ri="${ri}" data-key="${esc(c.key)}">${esc(r[c.key]||'')}</td>`
+    ).join('') +
+    `<td class="col-del-td"><button class="row-del-btn" data-ri="${ri}">✕</button></td></tr>`
+  ).join('');
+
+  tbody.querySelectorAll('td[contenteditable]').forEach(td => {
+    td.addEventListener('blur', () => {
+      rows[+td.dataset.ri][td.dataset.key] = td.textContent.trim();
+    });
+  });
+  tbody.querySelectorAll('.row-del-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      rows.splice(+btn.dataset.ri, 1);
+      renderTableBody();
+    });
+  });
+}
+
+// ============================================================
+// COPY UTIL
+// ============================================================
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.cssText='position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta); return ok;
+  }
+}
+function flash(id) {
+  const el = document.getElementById(id);
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+// ============================================================
+// STEP 1: メモクリア
+// ============================================================
+document.getElementById('memo-input').addEventListener('input', updatePromptPreview);
+document.getElementById('clear-memo-btn').addEventListener('click', () => {
+  if (!document.getElementById('memo-input').value.trim()) return;
+  if (confirm('メモ入力欄をクリアしますか？')) {
+    document.getElementById('memo-input').value = '';
+    updatePromptPreview();
+  }
+});
+
+// ============================================================
+// STEP 2: コピープロンプト
+// ============================================================
+document.getElementById('copy-prompt-btn').addEventListener('click', async () => {
+  if (!document.getElementById('memo-input').value.trim()) {
+    alert('①にメモを入力してからコピーしてください'); return;
+  }
+  await copyText(buildPrompt());
+  flash('copy-flash-1');
+});
+
+// ============================================================
+// STEP 3: 貼り付け解析
+// ============================================================
+function robustParse(text) {
+  const tries = [
+    text.trim(),
+    text.trim().replace(/^```json[\r\n]*/i,'').replace(/[\r\n]*```\s*$/,'').trim(),
+    text.trim().replace(/^```[\r\n]*/i,'').replace(/[\r\n]*```\s*$/,'').trim(),
+  ];
+  for (const t of tries) {
+    try { const p = JSON.parse(t); if (Array.isArray(p)) return p; } catch(_) {}
+  }
+  const m = text.match(/\[[\s\S]*\]/);
+  if (m) { try { const p = JSON.parse(m[0]); if (Array.isArray(p)) return p; } catch(_) {} }
+  const objs = [...text.matchAll(/\{[^{}]+\}/g)]
+    .map(o => { try { return JSON.parse(o[0]); } catch { return null; } })
+    .filter(Boolean);
+  return objs.length ? objs : null;
+}
+
+document.getElementById('clear-response-btn').addEventListener('click', () => {
+  const ta = document.getElementById('gemini-response');
+  if (!ta.value.trim()) return;
+  if (confirm('貼り付け欄をクリアしますか？')) {
+    ta.value = '';
+    document.getElementById('parse-ok').classList.remove('show');
+    document.getElementById('parse-err').classList.remove('show');
+  }
+});
+
+document.getElementById('parse-btn').addEventListener('click', () => {
+  const text = document.getElementById('gemini-response').value.trim();
+  const okEl  = document.getElementById('parse-ok');
+  const errEl = document.getElementById('parse-err');
+  okEl.classList.remove('show'); errEl.classList.remove('show');
+  if (!text) { errEl.textContent='貼り付け欄が空です'; errEl.classList.add('show'); return; }
+  const parsed = robustParse(text);
+  if (!parsed || !parsed.length) {
+    errEl.textContent='データを読み取れませんでした。GeminiにJSONで返すよう伝えてみてください。';
+    errEl.classList.add('show'); return;
+  }
+  const newRows = parsed.map(r => {
+    const row = emptyRow();
+    cols.forEach(c => {
+      // keyで探してからlabelでも探す
+      row[c.key] = String(r[c.key] || r[c.label] || '');
+    });
+    return row;
+  });
+  rows = [...rows, ...newRows];
+  renderTableBody();
+  okEl.textContent = `✅ ${newRows.length} 件のデータを追加しました`;
+  okEl.classList.add('show');
+  setTimeout(() => okEl.classList.remove('show'), 3000);
+});
+
+// ============================================================
+// STEP 4: テーブル操作
+// ============================================================
+document.getElementById('add-row-btn').addEventListener('click', () => {
+  rows.push(emptyRow());
+  renderTableBody();
+  const cells = document.querySelectorAll('#table-body td[contenteditable]');
+  if (cells.length) cells[cells.length - cols.length].focus();
+});
+document.getElementById('clear-table-btn').addEventListener('click', () => {
+  if (!rows.length) return;
+  if (confirm('テーブルをクリアしますか？')) { rows = []; renderTableBody(); }
+});
+
+// ============================================================
+// STEP 5: スプレッドシートコピー
+// ============================================================
+function buildTSV(withHeader, data) {
+  data = data || rows;
+  const h = cols.map(c => c.label).join('\t');
+  const b = data.map(r => cols.map(c => r[c.key]||'').join('\t')).join('\n');
+  return withHeader ? h+'\n'+b : b;
+}
+document.getElementById('copy-header-btn').addEventListener('click', async () => {
+  if (!rows.length) { alert('データがありません'); return; }
+  await copyText(buildTSV(true)); flash('copy-flash-5');
+});
+document.getElementById('copy-data-btn').addEventListener('click', async () => {
+  if (!rows.length) { alert('データがありません'); return; }
+  await copyText(buildTSV(false)); flash('copy-flash-5');
+});
+
+// ============================================================
+// STEP 6: 蓄積管理
+// ============================================================
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    ['save','history','export'].forEach(id => document.getElementById('tab-'+id).style.display='none');
+    t.classList.add('active');
+    document.getElementById('tab-'+t.dataset.tab).style.display='block';
+    if (t.dataset.tab==='history') renderHistory();
+    if (t.dataset.tab==='export') document.getElementById('total-count').textContent=loadSaved().length;
+  });
+});
+
+function storageOk() {
+  try { localStorage.setItem('__t__','1'); localStorage.removeItem('__t__'); return true; } catch { return false; }
+}
+function loadSaved() {
+  if (!storageOk()) return [];
+  try { return JSON.parse(localStorage.getItem('memo_sheet_v1')||'[]'); } catch { return []; }
+}
+function saveData(data) {
+  try { localStorage.setItem('memo_sheet_v1', JSON.stringify(data)); return true; } catch { return false; }
+}
+function updateStorageInfo() {
+  const n = loadSaved().length;
+  document.getElementById('storage-info').textContent = `端末内に保存済み: ${n} 件`;
+  document.getElementById('total-count').textContent = n;
+}
+
+document.getElementById('save-btn').addEventListener('click', () => {
+  if (!rows.length) { alert('保存するデータがありません'); return; }
+  const existing = loadSaved();
+  const merged = [...existing, ...rows];
+  if (saveData(merged)) {
+    alert(`${rows.length} 件を保存しました（合計 ${merged.length} 件）`);
+    updateStorageInfo();
+  } else alert('保存に失敗しました');
+});
+
+function renderHistory() {
+  const saved = loadSaved();
+  const el = document.getElementById('rec-list');
+  if (!saved.length) {
+    el.innerHTML='<div style="text-align:center;padding:16px;color:var(--sub);font-size:.82rem">保存データがありません</div>';
+    return;
+  }
+  // 先頭3列を表示
+  el.innerHTML = saved.map((r,i) => {
+    const preview = cols.slice(0,3).map(c => r[c.key]||'').filter(Boolean).join(' ');
+    return `<div class="rec-item"><span>${esc(preview)}</span><span style="font-size:.7rem;color:var(--sub)">#${i+1}</span></div>`;
+  }).join('');
+}
+
+document.getElementById('load-all-btn').addEventListener('click', () => {
+  const saved = loadSaved();
+  if (!saved.length) { alert('保存データがありません'); return; }
+  if (confirm(`保存済み ${saved.length} 件をテーブルに読み込みます`)) {
+    rows = [...rows, ...saved.map(r => { const row=emptyRow(); Object.assign(row,r); return row; })];
+    renderTableBody();
+  }
+});
+document.getElementById('clear-storage-btn').addEventListener('click', () => {
+  const saved = loadSaved();
+  if (!saved.length) { alert('保存データがありません'); return; }
+  if (confirm(`保存済み ${saved.length} 件をすべて削除しますか？`)) {
+    saveData([]); renderHistory(); updateStorageInfo();
+  }
+});
+document.getElementById('export-all-btn').addEventListener('click', async () => {
+  const saved = loadSaved();
+  if (!saved.length) { alert('保存データがありません'); return; }
+  await copyText(buildTSV(true, saved));
+  flash('copy-flash-6');
+});
+
+// ============================================================
+// INIT
+// ============================================================
+renderColEditor();
+renderTableHead();
+renderTableBody();
+updateStorageInfo();
+updatePromptPreview();
+</script>
+</body>
+</html>
